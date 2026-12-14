@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, timmckenna04
+ * Copyright (c) 2017, Tyler <https://github.com/tylerthardy>
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -24,52 +24,34 @@
  */
 package com.herbiboarplus;
 
-import com.google.common.collect.ImmutableList;
+import com.google.common.collect.Iterables;
+import com.google.inject.Inject;
+import com.herbiboarplus.tools.WorldLines;
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Polygon;
-import java.util.List;
+import java.awt.Shape;
 import java.util.Set;
-import javax.inject.Inject;
 import net.runelite.api.TileObject;
 import net.runelite.api.coords.WorldPoint;
-import net.runelite.client.plugins.herbiboars.HerbiboarConfig;
-import net.runelite.client.plugins.herbiboars.HerbiboarPlugin;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
+import net.runelite.client.ui.overlay.OverlayUtil;
 import net.runelite.client.util.ColorUtil;
 
-/**
- * Fills the tiles that the built-in Herbiboar plugin outlines, using the same show/hide rules and colors.
- * The built-in plugin still draws the outline, so this only adds the fill.
- */
 class HerbiboarPlusOverlay extends Overlay
 {
-	// Tunnels at the end of each trail, indexed by the "finish" varbit minus one (same order as the built-in plugin)
-	private static final List<WorldPoint> END_LOCATIONS = ImmutableList.of(
-		new WorldPoint(3693, 3798, 0),
-		new WorldPoint(3702, 3808, 0),
-		new WorldPoint(3703, 3826, 0),
-		new WorldPoint(3710, 3881, 0),
-		new WorldPoint(3700, 3877, 0),
-		new WorldPoint(3715, 3840, 0),
-		new WorldPoint(3751, 3849, 0),
-		new WorldPoint(3685, 3869, 0),
-		new WorldPoint(3681, 3863, 0)
-	);
-
 	private final HerbiboarPlusPlugin plugin;
 	private final HerbiboarPlusConfig config;
 
 	@Inject
-	HerbiboarPlusOverlay(HerbiboarPlusPlugin plugin, HerbiboarPlusConfig config)
+	public HerbiboarPlusOverlay(HerbiboarPlusPlugin plugin, HerbiboarPlusConfig config)
 	{
 		setPosition(OverlayPosition.DYNAMIC);
 		setLayer(OverlayLayer.ABOVE_SCENE);
-		// Draw under the built-in plugin's outline
-		setPriority(PRIORITY_LOW);
 		this.plugin = plugin;
 		this.config = config;
 	}
@@ -77,67 +59,91 @@ class HerbiboarPlusOverlay extends Overlay
 	@Override
 	public Dimension render(Graphics2D graphics)
 	{
-		if (!plugin.isActive())
+		if (!plugin.isInHerbiboarArea())
 		{
 			return null;
 		}
 
-		HerbiboarPlugin herbiboar = plugin.getHerbiboarPlugin();
-		HerbiboarConfig herbiConfig = plugin.getHerbiboarConfig();
-
-		// The built-in plugin's search spot type isn't public, so read it as a plain enum
-		List<? extends Enum<?>> currentPath = herbiboar.getCurrentPath();
-		int finishId = herbiboar.getFinishId();
-
-		// Start objects, shown before the first spot is searched
-		if (config.fillStarts() && herbiConfig.isStartShown() && currentPath.isEmpty() && finishId == 0)
+		if (config.showPathLine())
 		{
-			for (TileObject start : herbiboar.getStarts().values())
-			{
-				fillTile(graphics, start, herbiConfig.getStartColor());
-			}
+			WorldLines.drawLinesOnWorld(graphics, plugin.getClient(), plugin.getPathLinePoints(), config.lineColor());
 		}
 
-		// Trail footprints, except the trail already walked
-		if (config.fillTrails() && herbiConfig.isTrailShown())
+		HerbiboarSearchSpot.Group currentGroup = plugin.getCurrentGroup();
+		TrailToSpot nextTrail = plugin.getNextTrail();
+		int finishId = plugin.getFinishId();
+
+		// Draw start objects
+		if (config.isStartShown() && (currentGroup == null && finishId == 0))
 		{
-			Set<Integer> shownTrailIds = herbiboar.getShownTrails();
-			Set<Integer> walked = plugin.getWalkedTrailFootprints();
-			for (TileObject footprint : herbiboar.getTrails().values())
+			plugin.getStarts().values().forEach((obj) -> renderTile(graphics, obj, config.getStartColor()));
+		}
+
+		// Draw trails
+		if (config.isTrailShown())
+		{
+			Set<Integer> shownTrailIds = plugin.getShownTrails();
+			plugin.getTrails().values().forEach((x) ->
 			{
-				int id = footprint.getId();
-				if (shownTrailIds.contains(id) && (finishId > 0 || !walked.isEmpty() && !walked.contains(id)))
+				int id = x.getId();
+				if (shownTrailIds.contains(id) && (finishId > 0 || nextTrail != null && !nextTrail.getFootprintIds().contains(id)))
 				{
-					fillTile(graphics, footprint, herbiConfig.getTrailColor());
+					renderTile(graphics, x, config.getTrailColor());
 				}
-			}
+			});
 		}
 
-		// With "Show clickboxes" on, the built-in plugin fills the clickbox of these two itself
-		boolean tilesShown = !herbiConfig.showClickBoxes();
-
-		// The next object to search (mushroom, mud, seaweed, etc)
-		if (config.fillObjects() && tilesShown && herbiConfig.isObjectShown() && finishId == 0 && !currentPath.isEmpty())
+		// Draw trail objects (mushrooms, mud, etc)
+		if (config.isObjectShown() && !(finishId > 0 || currentGroup == null))
 		{
-			String lastSpot = currentPath.get(currentPath.size() - 1).name();
-			WorldPoint location = HerbiboarSearchSpot.valueOf(lastSpot).getLocation();
-			fillTile(graphics, herbiboar.getTrailObjects().get(location), herbiConfig.getObjectColor());
+			WorldPoint correct = Iterables.getLast(plugin.getCurrentPath()).getLocation();
+			TileObject object = plugin.getTrailObjects().get(correct);
+			drawObjectLocation(graphics, object, config.getObjectColor());
 		}
 
-		// The tunnel the herbiboar is hiding in
-		if (config.fillTunnels() && tilesShown && herbiConfig.isTunnelShown() && finishId > 0 && finishId <= END_LOCATIONS.size())
+		// Draw finish tunnels
+		if (config.isTunnelShown() && finishId > 0)
 		{
-			WorldPoint location = END_LOCATIONS.get(finishId - 1);
-			fillTile(graphics, herbiboar.getTunnels().get(location), herbiConfig.getTunnelColor());
+			WorldPoint finishLoc = plugin.getEndLocations().get(finishId - 1);
+			TileObject object = plugin.getTunnels().get(finishLoc);
+			drawObjectLocation(graphics, object, config.getTunnelColor());
 		}
 
 		return null;
 	}
 
-	private void fillTile(Graphics2D graphics, TileObject object, Color color)
+	private void drawObjectLocation(Graphics2D graphics, TileObject object, Color color)
 	{
 		if (object == null)
 		{
+			return;
+		}
+
+		if (config.showClickBoxes())
+		{
+			Shape clickbox = object.getClickbox();
+			if (clickbox != null)
+			{
+				Color clickBoxColor = ColorUtil.colorWithAlpha(color, color.getAlpha() / 12);
+
+				graphics.setColor(color);
+				graphics.draw(clickbox);
+				graphics.setColor(clickBoxColor);
+				graphics.fill(clickbox);
+			}
+		}
+		else
+		{
+			renderTile(graphics, object, color);
+		}
+	}
+
+	// Tile marker, filled when "Fill tile markers" is on
+	private void renderTile(Graphics2D graphics, TileObject object, Color color)
+	{
+		if (!config.fillTiles())
+		{
+			OverlayUtil.renderTileOverlay(graphics, object, "", color);
 			return;
 		}
 
@@ -147,7 +153,7 @@ class HerbiboarPlusOverlay extends Overlay
 			return;
 		}
 
-		graphics.setColor(ColorUtil.colorWithAlpha(color, Math.min(config.fillOpacity(), color.getAlpha())));
-		graphics.fill(poly);
+		Color fill = ColorUtil.colorWithAlpha(color, Math.min(config.fillOpacity(), color.getAlpha()));
+		OverlayUtil.renderPolygon(graphics, poly, color, fill, new BasicStroke(2));
 	}
 }

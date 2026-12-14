@@ -1,25 +1,26 @@
 # Herbiboar Plus
 
-An add-on for RuneLite's built-in **Herbiboar** plugin that **fills in the tile markers** instead of only outlining them, so the trail is much easier to see.
+A RuneLite plugin that combines the built-in **Herbiboar** plugin with **[Herbi AFK](https://github.com/Maurits825/herbi-afk)** and adds a few extras, so you only need one plugin for Herbiboar hunting.
 
-It doesn't track the trail itself. It reads what the built-in Herbiboar plugin is tracking and fills in exactly the tiles it highlights, using the colors and show/hide options from the Herbiboar plugin's settings.
+**Turn off the built-in Herbiboar plugin and Herbi AFK when using this**, or both will draw.
 
-**Requires the built-in `Herbiboar` plugin to be turned on.** It works alongside [Herbi AFK](https://github.com/Maurits825/herbi-afk).
-
-## Settings
-- **Fill opacity:** how solid the fill is, from 0 (clear) to 255 (solid).
-- **Fill start objects / trail / trail objects / end tunnels:** choose which markers get filled.
-
-Colors are set in the Herbiboar plugin's own settings. When its "Show clickboxes" option is on, it already fills trail objects and tunnels, so this add-on leaves those alone.
+## Features
+- Everything from the built-in Herbiboar plugin: start rocks, trail footprints, trail objects and end tunnels.
+- **Filled tile markers** instead of outlines, with adjustable opacity.
+- **Minimap arrow** to the next search spot, the end tunnel, the herbiboar, or the nearest trail start.
+- **Herbiboar highlight** (outline, hull or tile).
+- **Path lines** on the world and the minimap, optionally drawn from your position.
+- **AFK helpers:** only the correct trail object is left-clickable, Fossil Island NPC and tree menus are hidden, and an optional no-loot mode.
 
 ## Building
 ```
 ./gradlew jar
 ```
-The jar is written to `build/libs/`. To use it in a developer-mode client, copy it into `~/.runelite/sideloaded-plugins/`.
+The plugin jar is written to `build/libs/`. To use it in a developer-mode client, copy it into `~/.runelite/sideloaded-plugins/`.
 
 ## Credits
-- Trail data (search spots and footprints) comes from the built-in RuneLite Herbiboar plugin (Tyler, dekvall and RuneLite contributors).
-- The approach of reading the built-in plugin's state comes from [Herbi AFK](https://github.com/Maurits825/herbi-afk) by Maurits825.
+- The built-in RuneLite Herbiboar plugin (Tyler, dekvall and RuneLite contributors).
+- [Herbi AFK](https://github.com/Maurits825/herbi-afk) by Maurits825.
+- Minimap arrow and path-line drawing from [Quest Helper](https://github.com/Zoinkwiz/quest-helper) by Zoinkwiz.
 
 Licensed under the BSD 2-Clause License (see `LICENSE`).
